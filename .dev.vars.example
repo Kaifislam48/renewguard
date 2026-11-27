@@ -1,0 +1,7 @@
+# Optional locally. Set APP_ORIGIN as a Worker variable to enable MCP on a deployed host.
+APP_ORIGIN=http://127.0.0.1:5173
+# Use independent high-entropy values of at least 32 characters in .dev.vars.
+DEMO_ACCESS_CODE=
+SESSION_SECRET=
+# Dedicated random connector credential, independent of browser login and signing secrets.
+MCP_EVALUATION_KEY=
