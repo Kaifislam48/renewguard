@@ -1,6 +1,31 @@
 import type { DashboardQuery, DeadlineQuery, Principal } from "../../shared/contracts";
 import { dashboardRows, deadlineRows } from "../repositories/reporting";
 import { daysRemaining, todayUtc, urgency } from "./calendar";
+import { contractColumns, deadlineColumns, exportRows, riskRows, type RiskGroup } from "../repositories/reporting";
+
+export async function renewalRisks(db: D1Database, who: Principal, group: RiskGroup, limit: number, offset: number) {
+  const asOf = todayUtc();
+  const { rows, total } = await riskRows(db, who.workspaceId, group, limit, offset);
+  const data = rows.map(row => {
+    const date = row.cancellationDeadline ?? row.nextRenewalDate;
+    const days = daysRemaining(date ? String(date) : null, asOf);
+    const band = urgency(days);
+    const priority = band === "due_today" || band === "urgent" ? "critical" : band === "later" ? "normal" : band;
+    return { ...row, date, priority, daysRemaining: days, type: row.cancellationDeadline ? "Cancellation deadline" : "Renewal reminder" };
+  });
+  return { asOf, data, page: { limit, offset, total } };
+}
+
+export function csvCell(value: unknown) {
+  let cell = String(value ?? "");
+  if (typeof value === "string" && /^(?:[\t\r\n]|[\s\u0000-\u001f\uFEFF]*[=+@\-＝＋－＠])/u.test(cell)) cell = "'" + cell;
+  return '"' + cell.replaceAll('"', '""') + '"';
+}
+export async function exportCsv(db: D1Database, who: Principal, kind: "contracts" | "deadlines") {
+  const columns = kind === "contracts" ? contractColumns : deadlineColumns;
+  const rows = await exportRows(db, who.workspaceId, kind);
+  return [columns, ...rows].map(row => row.map(csvCell).join(",")).join("\r\n") + "\r\n";
+}
 
 function exactTotal(row: Record<string, unknown>, prefix: string) {
   const high = BigInt(String(row[prefix + "High"] ?? 0));

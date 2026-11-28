@@ -1,6 +1,8 @@
 import { useEffect, useState, type FormEvent } from "react";
 import {
   ShieldCheck,
+  ShieldAlert,
+  Inbox,
   LayoutDashboard,
   Files,
   CalendarDays,
@@ -16,12 +18,15 @@ import {
   PanelLeft,
 } from "lucide-react";
 import { Contracts, Detail, Editor } from "./Contracts";
+import { GettingStarted, ReviewInbox, RiskCenter } from "./Queues";
 import { Calendar, Overview, Recent } from "./Reports";
 import { api, History, Load, type Contract } from "./workspace";
 
 const nav = [
   ["overview", "Overview", LayoutDashboard],
   ["contracts", "Contracts", Files],
+  ["risks", "Renewal risk center", ShieldAlert],
+  ["inbox", "Review inbox", Inbox],
   ["calendar", "Renewal calendar", CalendarDays],
   ["activity", "Activity history", Clock],
   ["claude", "Connect Claude", Plug],
@@ -108,6 +113,14 @@ function Login({ done }: { done: () => void }) {
     </main>
   );
 }
+function CopyPrompt({ children }: { children: string }) {
+  const [status, setStatus] = useState("");
+  return <><blockquote>{children}</blockquote>
+    <button onClick={async () => {
+      try { await navigator.clipboard.writeText(children); setStatus("Copied to clipboard."); }
+      catch { setStatus("Select the prompt text and copy it manually."); }
+    }}>Copy prompt</button> <span role="status">{status}</span></>;
+}
 function Claude() {
   return (
     <>
@@ -124,7 +137,11 @@ function Claude() {
           </li>
           <li>
             Choose Streamable HTTP and enter the public HTTPS endpoint below.
-            <pre>{location.origin}/mcp</pre>
+            {location.protocol === "https:" ? (
+              <pre>{location.origin}/mcp</pre>
+            ) : (
+              <p>For this local preview, use the deployed Worker’s HTTPS address followed by <code>/mcp</code>.</p>
+            )}
           </li>
           <li>
             Select No sign-in and add the required <code>x-api-key</code>{" "}
@@ -134,11 +151,16 @@ function Claude() {
           <li>Enable the connector in your conversation.</li>
         </ol>
         <h3>Try a synthetic import</h3>
-        <blockquote>
+        <CopyPrompt>
           Import Example Studio’s USD 125 monthly support contract, renewing
           March 1, 2028 with 30 days’ notice. Use key example-studio-01 and
           leave unspecified terms unknown.
-        </blockquote>
+        </CopyPrompt>
+        <h3>Check the stored commitments</h3>
+        <CopyPrompt>
+          Find pending contracts for Example Studio, show their next cancellation
+          deadlines, and summarize the workspace’s annual commitments by currency.
+        </CopyPrompt>
         <h3>Available capabilities</h3>
         <p>
           Create pending contracts, list and retrieve records, find upcoming
@@ -269,11 +291,16 @@ export function App() {
             <Contracts />
           ) : section === "calendar" ? (
             <Calendar />
+          ) : section === "risks" ? (
+            <RiskCenter />
+          ) : section === "inbox" ? (
+            <ReviewInbox />
           ) : section === "activity" ? (
             <History />
           ) : section === "claude" ? (
             <Claude />
           ) : section === "settings" ? (
+            <><GettingStarted />
             <section className="panel">
               <h2>Evaluation workspace</h2>
               <p>Shared evaluator access · Synthetic records only</p>
@@ -294,7 +321,7 @@ export function App() {
               >
                 Sign out
               </button>
-            </section>
+            </section></>
           ) : (
             <a href="#overview">Return to overview</a>
           )}

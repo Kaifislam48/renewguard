@@ -5,12 +5,13 @@ import { generateSignedCookie } from "hono/cookie";
 import app from "../src/worker";
 import type { WorkerEnv } from "../src/worker/env";
 import { daysRemaining, urgency } from "../src/worker/services/calendar";
+import { csvCell } from "../src/worker/services/reporting";
 
 const origin = "https://renewguard.example";
 const accessCode = crypto.randomUUID();
 const signingKey = crypto.randomUUID();
 const connectorKey = crypto.randomUUID();
-let platform: PlatformProxy<{ DB: D1Database }>;
+let platform: PlatformProxy<{ DB: D1Database; ACCESS_LIMIT: RateLimit }>;
 let env: WorkerEnv["Bindings"];
 type Auth = { Cookie: string; "X-CSRF-Token": string };
 let auth: Auth;
@@ -44,8 +45,8 @@ const json = async (r: Response) => {
 };
 
 beforeAll(async () => {
-  platform = await getPlatformProxy<{ DB: D1Database }>({ configPath: "wrangler.jsonc", remoteBindings: false, persist: false, envFiles: [] });
-  env = { DB: platform.env.DB, APP_ORIGIN: origin, DEMO_ACCESS_CODE: accessCode, SESSION_SECRET: signingKey, MCP_EVALUATION_KEY: connectorKey };
+  platform = await getPlatformProxy<{ DB: D1Database; ACCESS_LIMIT: RateLimit }>({ configPath: "wrangler.jsonc", remoteBindings: false, persist: false, envFiles: [] });
+  env = { DB: platform.env.DB, ACCESS_LIMIT: platform.env.ACCESS_LIMIT, APP_ORIGIN: origin, DEMO_ACCESS_CODE: accessCode, SESSION_SECRET: signingKey, MCP_EVALUATION_KEY: connectorKey };
   for (const file of readdirSync("migrations").filter(name => name.endsWith(".sql")).sort()) {
     const statements = unstable_splitSqlQuery(readFileSync("migrations/" + file, "utf8"));
     await env.DB.batch(statements.map(sql => env.DB.prepare(sql)));
@@ -55,6 +56,14 @@ beforeAll(async () => {
 afterAll(async () => { await platform?.dispose(); }, 30_000);
 
 describe("evaluation API with Cloudflare local D1", () => {
+  it("quotes CSV text, preserves numeric zero and neutralizes spreadsheet formulas", () => {
+    for (const text of ["=1+1", "  +1", "\tformula", "\rtest", "\uFEFF＠test", "-3", "@SUM(A1)"]) {
+      expect(csvCell(text).startsWith("\"'")).toBe(true);
+    }
+    expect(csvCell('a,"b"\nc')).toBe('"a,""b""\nc"');
+    expect(csvCell(null)).toBe('""');
+    expect(csvCell(0)).toBe('"0"');
+  });
   it("shares durable MCP imports with REST and enforces human review ownership", async () => {
     async function call(name: string, args: object) {
       const response = await app.request(origin + "/mcp", { method: "POST",
@@ -195,6 +204,47 @@ describe("evaluation API with Cloudflare local D1", () => {
     expect(daysRemaining("2028-01-01", "2027-12-31")).toBe(1);
     expect(daysRemaining("2024-03-11", "2024-03-09")).toBe(2);
     expect([null, -1, 0, 7, 8, 30, 31].map(urgency)).toEqual(["unknown","overdue","due_today","urgent","upcoming","upcoming","later"]);
+  });
+
+  it("stores maximum charges as integers and preserves expired renewals without forecasting another charge", async () => {
+    const terms = { ...base, currency:"KWD", billingCycle:"monthly", amountMinor:100_000_000_000,
+      nextRenewalDate:"2000-03-01", noticeDays:1 };
+    const { data } = await json(await create(terms));
+    expect(data).toMatchObject({annualizedMinor:1_200_000_000_000, cancellationDeadline:"2000-02-29", renewalUrgency:"overdue"});
+    const types = await env.DB.prepare("SELECT typeof(amountMinor) AS amount, typeof(annualizedMinor) AS annual FROM contracts WHERE workspaceId=? AND id=?")
+      .bind("evaluation",data.id).first();
+    expect(types).toEqual({amount:"integer", annual:"integer"});
+    const report = await json(await request("/dashboard?asOf=2000-03-02", "GET", undefined, auth));
+    expect(report.data.byCurrency).toContainEqual({currency:"KWD", annualizedMinor:"1200000000000", upcomingExposureMinor:"0"});
+    expect((await create({...terms,amountMinor:terms.amountMinor + 1})).status).toBe(400);
+  });
+
+  it("prioritizes persisted dates, separates renewal terms and exports authenticated records", async () => {
+    const ids: string[] = [];
+    for (const days of [-1, 0, 7, 8, 30, 31]) {
+      const date = new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
+      const { data } = await json(await create({ ...base, title: "=formula", nextRenewalDate: date, autoRenew: true, noticeDays: 0 }));
+      ids.push(data.id);
+    }
+    type Risk = { id: string; priority: string };
+    const risks = (await json(await request("/risks?group=automatic&limit=100", "GET", undefined, auth))).data as Risk[];
+    expect(risks.filter(r => ids.includes(r.id)).map(r => r.priority)).toEqual(["overdue","critical","critical","upcoming","upcoming","normal"]);
+    for (const group of ["ordinary","unconfirmed"]) {
+      const other = await json(await request("/risks?group=" + group, "GET", undefined, auth));
+      expect(other.data.some((r: Risk) => ids.includes(r.id))).toBe(false);
+    }
+    await json(await request("/contracts/" + ids[0] + "/archive", "POST", { version: 1 }, auth));
+    for (const kind of ["contracts","deadlines"]) {
+      const path = "/exports/" + kind;
+      expect((await request(path)).status).toBe(401);
+      const response = await request(path, "GET", undefined, auth);
+      expect(response.headers.get("Content-Disposition")).toContain(kind + ".csv");
+      const csv = await response.text();
+      expect(csv.includes(ids[0]!)).toBe(kind === "contracts");
+      expect(csv).toContain(ids[1]);
+      expect(csv).toContain('"\'=formula"');
+    }
+    expect((await request("/risks")).status).toBe(401);
   });
 
   it("rolls back a contract write if its audit insert fails", async () => {

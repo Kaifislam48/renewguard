@@ -35,6 +35,14 @@ The generated cancellation deadline uses an explicit contractual date first, oth
 
 ## Response conventions
 
+### Finance workflows
+
+Authenticated GET /api/risks accepts group=automatic, ordinary or unconfirmed and standard limit/offset pagination. The flag comes from the recorded automatic-renewal term. Active contracts sort by cancellation deadline, falling back to renewal date when absent. Unknown dates sort last. Priority uses the UTC date of the request. Negative remaining days are overdue, 0–7 critical, 8–30 upcoming and later dates normal. The queue recalculates whenever opened.
+
+The review inbox lists pending MCP imports ordered by original import timestamp. The activity feed identifies the source of each event independently from the original contract source.
+
+Authenticated GET /api/exports/contracts downloads every contract including archived records, with amounts in integer minor units. GET /api/exports/deadlines includes both known date types for active contracts. Each CSV is generated from one workspace-scoped D1 query. Unknown values export blank, and potentially executable spreadsheet text is prefixed with an apostrophe before CSV quoting.
+
 Protected operations return data. Lists also return page with limit, offset and total. Use limit=1–100 (default 25) and offset=0–1000000 (default 0). Dashboard pagination applies to category rows and returns categoryPage.hasMore. Currency totals always cover the whole workspace.
 
 Errors include a safe error string. Validation may include field paths. Bad inputs return 400, absent or invalid sessions 401, disallowed origins or CSRF 403, missing workspace records 404, conflicts 409, oversized bodies 413 and unsupported media types 415. Unconfigured login returns 503. GET /api/health retains its public readiness schema and 200/503 status semantics.

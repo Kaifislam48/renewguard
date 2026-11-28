@@ -1,6 +1,32 @@
 import type { DashboardQuery, DeadlineQuery } from "../../shared/contracts";
+import { termKeys } from "../../shared/contracts";
 
 const active = "workspaceId = ? AND reviewStatus <> 'archived'";
+
+export type RiskGroup = "automatic" | "ordinary" | "unconfirmed";
+export async function riskRows(db: D1Database, workspace: string, group: RiskGroup, limit: number, offset: number) {
+  const flag = { automatic: "autoRenew = 1", ordinary: "autoRenew = 0", unconfirmed: "autoRenew IS NULL" }[group];
+  const where = active + " AND " + flag;
+  const [count, page] = await db.batch<Record<string, string | number | null>>([
+    db.prepare(`SELECT count(*) AS total FROM contracts WHERE ${where}`).bind(workspace),
+    db.prepare(`SELECT id, title, vendorName, reviewStatus, nextRenewalDate, cancellationDeadline
+      FROM contracts WHERE ${where} ORDER BY coalesce(cancellationDeadline,nextRenewalDate) ASC NULLS LAST,
+      vendorName COLLATE NOCASE, id LIMIT ? OFFSET ?`).bind(workspace, limit, offset),
+  ]);
+  return { rows: page!.results, total: Number(count!.results[0]!.total) };
+}
+
+export const contractColumns = ["id", ...termKeys, "source", "reviewStatus", "createdAt", "updatedAt", "annualizedMinor", "cancellationDeadline"];
+export const deadlineColumns = ["contractId", "vendorName", "title", "type", "date", "reviewStatus"];
+export async function exportRows(db: D1Database, workspace: string, kind: "contracts" | "deadlines") {
+  if (kind === "contracts") {
+    return db.prepare(`SELECT ${contractColumns.join(",")} FROM contracts WHERE workspaceId = ? ORDER BY id`).bind(workspace).raw();
+  }
+  return db.prepare(`SELECT id AS contractId, vendorName, title, 'renewal' AS type, nextRenewalDate AS date, reviewStatus
+      FROM contracts WHERE ${active} AND nextRenewalDate IS NOT NULL UNION ALL
+      SELECT id, vendorName, title, 'cancellation', cancellationDeadline, reviewStatus
+      FROM contracts WHERE ${active} AND cancellationDeadline IS NOT NULL ORDER BY date, contractId, type`).bind(workspace, workspace).raw();
+}
 
 // Two integer sums keep SQLite and JS exact even when the total exceeds 2^53.
 function sumParts(expression: string, prefix: string) {

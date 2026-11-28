@@ -3,6 +3,7 @@
   "name": "renewguard",
   "main": "src/worker/index.ts",
   "compatibility_date": "2026-11-01",
+  "ratelimits": [{ "name": "ACCESS_LIMIT", "namespace_id": "17053", "simple": { "limit": 60, "period": 60 } }],
   "assets": {
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api", "/api/*", "/mcp", "/mcp/*"]

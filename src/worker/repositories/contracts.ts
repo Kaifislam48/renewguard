@@ -81,7 +81,7 @@ export async function listEvents(db: D1Database, workspace: string, id: string, 
 export async function workspaceEvents(db: D1Database, workspace: string, limit: number, offset: number) {
   const [count, rows] = await db.batch([
     db.prepare("SELECT count(*) total FROM contract_events WHERE workspaceId=?").bind(workspace),
-    db.prepare(`SELECT e.id,e.contractId,e.type,e.actor,e.createdAt,c.title FROM contract_events e
+    db.prepare(`SELECT e.id,e.contractId,e.type,e.actor,e.source,e.createdAt,c.title FROM contract_events e
       JOIN contracts c ON c.workspaceId=e.workspaceId AND c.id=e.contractId WHERE e.workspaceId=?
       ORDER BY e.createdAt DESC,e.version DESC,e.id LIMIT ? OFFSET ?`).bind(workspace,limit,offset),
   ]);

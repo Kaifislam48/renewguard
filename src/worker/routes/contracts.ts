@@ -3,7 +3,7 @@ import { z } from "zod";
 import { dashboardSchema, deadlinesSchema, listSchema, paging } from "../../shared/contracts";
 import type { WorkerEnv } from "../env";
 import { activityPage, contractHistory, createContract, contractsPage, getContract, mutateContract, present } from "../services/contracts";
-import { dashboard, deadlines } from "../services/reporting";
+import { dashboard, deadlines, exportCsv, renewalRisks } from "../services/reporting";
 import { jsonBody, requireSession } from "./session";
 
 export const contracts = new Hono<WorkerEnv>();
@@ -39,6 +39,15 @@ contracts.get("/:id/events", async c => {
 });
 
 export const reports = new Hono<WorkerEnv>()
+  .get("/risks", requireSession, async c => {
+    const q = paging.extend({ group: z.enum(["automatic","ordinary","unconfirmed"]).default("automatic") }).parse(c.req.query());
+    return c.json(await renewalRisks(c.env.DB, c.get("principal"), q.group, q.limit, q.offset));
+  })
+  .get("/exports/:kind", requireSession, async c => {
+    const kind = z.enum(["contracts","deadlines"]).parse(c.req.param("kind"));
+    const csv = await exportCsv(c.env.DB, c.get("principal"), kind);
+    return c.body(csv, 200, { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": 'attachment; filename="renewguard-' + kind + '.csv"' });
+  })
   .get("/activity", requireSession, async c => c.json(await activityPage(c.env.DB,c.get("principal"),paging.parse(c.req.query()))))
   .get("/dashboard", requireSession, async c => c.json({
     data: await dashboard(c.env.DB, c.get("principal"), dashboardSchema.parse(c.req.query())),

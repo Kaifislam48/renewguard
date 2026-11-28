@@ -10,9 +10,11 @@ export type Contract = Terms & {
   daysUntilCancellation: number | null;
   cancellationUrgency: string;
   updatedAt: string;
+  createdAt: string;
 };
 export type Page<T> = { data: T[]; page: { total: number } };
 export type EventRow = {
+  source: "mcp" | "manual";
   id: string;
   type: string;
   actor: string;
@@ -35,15 +37,16 @@ export async function api<T>(
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
-  const result = await response.json();
   if (!response.ok) {
     if (response.status === 401 && path !== "demo/session")
       window.dispatchEvent(new Event("rg-expired"));
-    throw Object.assign(new Error(result.error ?? "Request failed"), {
+    const errorBody = response.status < 500 && response.headers.get("Content-Type")?.includes("application/json")
+      ? await response.json().catch(() => null) : null;
+    throw Object.assign(new Error(errorBody?.error ?? "Workspace request failed. Please try again."), {
       status: response.status,
     });
   }
-  return result;
+  return response.json();
 }
 export function Load<T>({
   path,
@@ -161,7 +164,7 @@ export function History({ id }: { id?: string }) {
                     )}{" "}
                     · {e.type}
                   </strong>
-                  <small>{e.actor}</small>
+                  <small>{e.source === "mcp" ? "MCP connector" : "Human evaluator"} · {e.actor}</small>
                 </div>
                 <time>{new Date(e.createdAt).toLocaleString()}</time>
               </article>

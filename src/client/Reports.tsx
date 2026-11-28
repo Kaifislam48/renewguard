@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { GettingStarted } from "./Queues";
 import { Wallet, CalendarDays, Files, ClipboardCheck } from "lucide-react";
 import {
   Load,
@@ -15,6 +16,7 @@ type Dashboard = {
   activeContracts: number;
   pendingReview: number;
   unpricedCommitments: number;
+  unpricedUpcoming: number;
   byCurrency: {
     currency: string;
     annualizedMinor: string;
@@ -106,6 +108,8 @@ export function Overview() {
       <Load<{ data: Dashboard }> path={"dashboard?limit=10&offset=" + offset}>
         {({ data: d }) => (
           <>
+            {d.activeContracts === 0 ? <GettingStarted /> :
+              <details><summary>Getting started</summary><GettingStarted /></details>}
             <div className="metrics">
               {[
                 {
@@ -122,7 +126,7 @@ export function Overview() {
                   value: d.byCurrency.map((x) =>
                     money(x.upcomingExposureMinor, x.currency),
                   ),
-                  hint: "Next 30 days",
+                  hint: "Estimated · next 30 days",
                 },
                 {
                   label: "Active contracts",
@@ -149,6 +153,7 @@ export function Overview() {
                 </div>
               ))}
             </div>
+            <p>Exposure estimates one recorded billing-period charge per priced renewal. {d.unpricedUpcoming} upcoming renewals lack pricing. Totals include terms awaiting human review.</p>
             <div className="split">
               <section className="panel">
                 <h2>Spend by category</h2>
@@ -229,6 +234,7 @@ export function Overview() {
 }
 export function Calendar() {
   const [month, set] = useState(today().slice(0, 7)),
+    [upcoming, setUpcoming] = useState(false),
     [offset, p] = useState(0);
   const start = new Date(month + "-01T00:00Z");
   function boundary(delta: number, date: number) {
@@ -239,25 +245,32 @@ export function Calendar() {
       .slice(0, 10);
   }
   function move(n: number) {
+    setUpcoming(false);
     set(boundary(n, 1).slice(0, 7));
     p(0);
   }
   return (
     <section className="panel">
+      <a href="/api/exports/deadlines" download>Export active deadlines (CSV)</a>
       <div className="heading">
         <h2>
-          {start.toLocaleString("en", {
+          {upcoming ? "Next 30 days" : start.toLocaleString("en", {
             month: "long",
             year: "numeric",
             timeZone: "UTC",
           })}
         </h2>
         <div>
+          <button aria-pressed={upcoming} onClick={() => {
+            setUpcoming(true);
+            p(0);
+          }}>Upcoming events</button>{" "}
           <button aria-label="Previous month" onClick={() => move(-1)}>
             ←
           </button>{" "}
           <button
             onClick={() => {
+              setUpcoming(false);
               set(today().slice(0, 7));
               p(0);
             }}
@@ -272,9 +285,9 @@ export function Calendar() {
       <Load<Page<Deadline>>
         path={
           "deadlines?from=" +
-          month +
-          "-01&to=" +
-          boundary(1, 0) +
+          (upcoming ? today() : month + "-01") +
+          "&to=" +
+          (upcoming ? day(30) : boundary(1, 0)) +
           "&limit=10&offset=" +
           offset
         }

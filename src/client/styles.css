@@ -558,3 +558,4 @@ time {
     flex-wrap: wrap;
   }
 }
+.badge.critical { color: #8a3414; background: #ffeadb; }

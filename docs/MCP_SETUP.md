@@ -12,16 +12,16 @@ Set-Clipboard -Value ((Get-Content -Raw .wrangler\connector-evaluation\secrets.j
 
 ## Connect to the deployed evaluation
 
-**Endpoint:** `https://renewguard.secret-william.workers.dev/mcp`
+**Endpoint:** `https://renewguard.periodic-ixia.workers.dev/mcp`
 
-Cloudflare issued this temporary deployment on November 28, 2026 with a 60-minute claim window. Complete the Cloudflare claim to retain the URL and D1 records. All commands below are for Windows PowerShell in the project directory.
+The owner completed the claim on November 28, 2026. The production Worker retained this address and its synthetic D1 records. All commands below are for Windows PowerShell in the project directory.
 
 1. Open **Customize → Connectors → Add custom connector** in Claude. For Team or Enterprise, an authorized administrator can add a Web connector through organization settings.
 2. Name it **RenewGuard Evaluation**, enter the endpoint above and choose Streamable HTTP if prompted.
 3. Select **No sign-in** and add a **required** `x-api-key` under **Request headers**. To copy just the evaluation connector key on the deployment machine, run the following command. Paste it directly into the header-value field.
 
    ~~~powershell
-   Set-Location -LiteralPath 'C:\Users\kaifi\Desktop\Volopay Assigment'
+   # Run from the project root on the deployment machine.
    Set-Clipboard -Value ((Get-Content -Raw .wrangler\connector-evaluation\secrets.json | ConvertFrom-Json).MCP_EVALUATION_KEY)
    ~~~
 
@@ -39,7 +39,7 @@ Expected fresh result: pending review, source `mcp`, `amountMinor=12550`, `annua
 The returned application URL opens the contract in the evaluation workspace after sign-in. The record URL is an authenticated REST resource. To verify that resource independently in PowerShell, use the existing evaluation credentials:
 
 ~~~powershell
-$origin = 'https://renewguard.secret-william.workers.dev'
+$origin = 'https://renewguard.periodic-ixia.workers.dev'
 $credentials = Get-Content -Raw .wrangler\connector-evaluation\secrets.json | ConvertFrom-Json
 $login = Invoke-RestMethod -Method Post -Uri "$origin/api/demo/session" -Headers @{ Origin = $origin } -ContentType 'application/json' -SessionVariable rgSession -Body (@{ accessCode = $credentials.DEMO_ACCESS_CODE } | ConvertTo-Json)
 $contractId = Read-Host 'Contract UUID returned by Claude'
@@ -61,15 +61,14 @@ The key grants shared evaluation access until rotated. All holders can read synt
 
 ## Keep the existing Cloudflare deployment
 
-The private claim link is in an ignored local file. Open it and finish the Cloudflare sign-in or sign-up and claim flow before expiration.
+The dashboard already confirmed this deployment's claim. For later maintenance, authenticate Wrangler with the account that shows the production Worker and its D1 binding.
 
 ~~~powershell
-Start-Process -FilePath ((Get-Content -Raw .wrangler\connector-evaluation\claim.txt).Trim())
 npx.cmd --no-install wrangler login
 npx.cmd --no-install wrangler whoami
 ~~~
 
-Choose the claimed account if your login has multiple accounts. Its current remote D1 UUID is `10878a35-07e0-43ca-b576-28fbeaa19a29`. Both migrations were applied. To update the claimed deployment from this checkout:
+Choose the claimed account if your login has multiple accounts. Use the D1 database bound to this Worker in the claimed account. To update the claimed deployment from this checkout:
 
 ~~~powershell
 $cfg = '.wrangler/connector-evaluation/wrangler.json'
@@ -99,6 +98,7 @@ $utf8 = New-Object System.Text.UTF8Encoding($false)
 $config = @{
   name = 'renewguard'; main = '../../dist/renewguard/index.js'; no_bundle = $true
   compatibility_date = '2026-11-01'; workers_dev = $true; vars = @{ APP_ORIGIN = $origin }
+  ratelimits = @(@{ name = 'ACCESS_LIMIT'; namespace_id = '17053'; simple = @{limit = 60; period = 60} })
   assets = @{ directory = '../../dist/client'; not_found_handling = 'single-page-application'; run_worker_first = @('/api','/api/*','/mcp','/mcp/*') }
   d1_databases = @(@{ binding = 'DB'; database_name = 'renewguard-evaluation'; database_id = $dbId.ToString(); migrations_dir = '../../migrations' })
 }
@@ -131,6 +131,6 @@ For interactive inspection on the repository's Node 22.14 environment, start the
 npx.cmd --yes @modelcontextprotocol/inspector@1.0.7
 ~~~
 
-Public checks made on November 28, 2026: Inspector initialized, discovered six tools, created record `963514f8-2162-496c-aff7-93c1c8f20d7e`, and executed all five contract tools. Identical retries reused the UUID. A changed-body retry and a negative price produced errors. Authenticated REST returned the same record and a single creation event. An independent remote D1 query confirmed the evaluation workspace, MCP source, pending status, version 1 and one creation event. The deployed Claude custom connector still requires the evaluator's test above.
+Earlier temporary deployment, November 28, 2026: Inspector initialized, discovered six tools, created record `963514f8-2162-496c-aff7-93c1c8f20d7e`, and executed all five contract tools. Identical retries reused the UUID. A changed-body retry and a negative price produced errors. Authenticated REST returned the same record and a single creation event. An independent remote D1 query confirmed the evaluation workspace, MCP source, pending status, version 1 and one creation event. The deployed Claude custom connector still requires the evaluator's test above.
 
 [Official Inspector guide](https://modelcontextprotocol.io/docs/tools/inspector) · [SDK for Web-standard runtimes](https://ts.sdk.modelcontextprotocol.io/v2/serving/web-standard) · [Cloudflare Streamable HTTP transport](https://developers.cloudflare.com/agents/model-context-protocol/protocol/transport/)

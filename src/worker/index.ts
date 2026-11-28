@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { ZodError } from "zod";
 import { ApiError } from "./errors";
@@ -16,6 +16,18 @@ app.use("*", async (c, next) => {
   c.header("X-Content-Type-Options", "nosniff");
 });
 app.route("/api/health", health);
+const limitAccess: MiddlewareHandler<WorkerEnv> = async (c, next) => {
+  const limiter = c.env.ACCESS_LIMIT;
+  if (!limiter) return c.json({ error: "Evaluation access unavailable" }, 503);
+  const key = c.req.path + ":" + (c.req.header("CF-Connecting-IP") ?? "local");
+  if (!(await limiter.limit({ key })).success) {
+    c.header("Retry-After", "60");
+    return c.json({ error: "Too many requests. Try again in a minute." }, 429);
+  }
+  await next();
+};
+app.use("/api/demo/session", limitAccess);
+app.use("/mcp", limitAccess);
 app.use("/api/*", bodyLimit({ maxSize: 32768, onError: c => c.json({ error: "Request too large" }, 413) }));
 app.route("/api/demo", demo);
 app.route("/api/contracts", contracts);

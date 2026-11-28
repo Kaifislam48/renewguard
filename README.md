@@ -1,10 +1,38 @@
 # RenewGuard
 
-Every contract. Every deadline. Zero surprises.
+**Every contract. Every deadline. Zero surprises.**
 
-The React shell, Hono API and Streamable HTTP MCP endpoint share one Workers deployment. The authenticated REST backend manages contracts and activity in D1 and computes the dashboard and deadlines. The workspace provides a financial overview, a searchable contract register, a renewal calendar, activity history, Claude setup and session settings. The authenticated Streamable HTTP endpoint imports pending contracts and reads the isolated evaluation workspace. See [MCP setup](docs/MCP_SETUP.md) for the deployed endpoint and Claude acceptance prompt.
+Finance managers and operations teams at startups and SMBs can lose the opportunity to cancel weeks before a vendor charges for renewal. RenewGuard puts the notice deadline, next charge and accountable owner on one record. Claude extracts stated terms from the customer's document. RenewGuard keeps the record available for correction, review and reporting after the conversation ends.
+
+**Founder & Product Engineer:** Kaif Islam · [GitHub](https://github.com/Kaifislam48)
+
+[Open RenewGuard](https://renewguard.periodic-ixia.workers.dev) · [Evaluator walkthrough](docs/EVALUATOR_GUIDE.md) · [Business model](docs/BUSINESS_MODEL.md)
+
+## Architecture
+
+```mermaid
+flowchart LR
+  Human[Finance reviewer] --> UI[React workspace]
+  UI --> REST[Hono REST routes]
+  Claude[Customer's Claude session] --> MCP[Streamable HTTP MCP tools]
+  REST --> Service[Contract and reporting services]
+  MCP --> Service
+  Service --> Repo[Workspace-scoped repositories]
+  Repo --> D1[(Cloudflare D1)]
+```
+
+One Cloudflare Worker serves the Vite-built React/TypeScript frontend and both adapters. Tailwind CSS and Lucide support the interface. Zod validates shared inputs. The official MCP SDK handles protocol negotiation. Vitest and browser workflows exercise the application. No inference key is required.
+
+## What evaluators can use
+
+- Inspect currency-separated annual commitments, renewal exposure and cancellation risk.
+- Create contracts manually or through MCP, review imports and correct terms. Material changes reopen human review.
+- Navigate the deadline calendar, inspect persisted activity and export contracts or deadlines to CSV.
+- Ongoing monitoring computes urgency when opened. Scheduled alerts, email delivery, per-user OAuth and enterprise access controls remain planned. The restricted shared workspace is for synthetic agreements only.
 
 ## Run locally
+
+For a hosted evaluation, open the public address supplied by the project owner. Enter the browser access code on **Workspace sign-in**. The owner supplies this code privately. The dashboard, contract register, calendar and review workflow work independently of Claude. Browser sessions last 30 minutes. The owner can retrieve the hosted access code using the PowerShell command in [MCP setup](docs/MCP_SETUP.md).
 
 Use Node 22.14 or a compatible newer LTS and npm 10 or later. From the project root run:
 
@@ -28,7 +56,7 @@ npm run preview
 
 With the migrated local Worker running and Microsoft Edge installed, run `npm run test:ui` from a second terminal. It signs into the loopback origin configured in `.dev.vars`, imports a clearly labeled synthetic MCP record, and checks desktop and mobile contract workflows, including concurrent editing. It leaves its synthetic records in local D1.
 
-The build emits static assets under `dist/client` and a deployable Worker plus its configuration under `dist/renewguard`. To publish with a Cloudflare account, follow the D1 and origin setup in [MCP setup](docs/MCP_SETUP.md) before running `npm run deploy`.
+The build emits public assets under `dist/client` and the Worker under `dist/renewguard`. Publish with the explicit account-specific Wrangler configuration in [MCP setup](docs/MCP_SETUP.md). Its PowerShell commands bind the real D1 database, apply numbered migrations and install Worker secrets. Keep local development variables and signing keys private. To seed the three documented examples after deployment, run `node scripts/seed-evaluation.mjs .wrangler/connector-evaluation` or supply the permanent evaluation config directory. Repeating the command uses the same idempotency keys.
 
 ## Project guide
 
@@ -37,4 +65,5 @@ The build emits static assets under `dist/client` and a deployable Worker plus i
 - [Low-level design](docs/LLD.md) specifies current interfaces and planned record semantics.
 - [Roadmap](docs/ROADMAP.md) sequences the remaining work within the 24-hour target.
 - [Security](docs/SECURITY.md) covers evaluation data and access controls.
+- [Evaluation QA](docs/QA_REPORT.md) records the verified workflows, financial checks and outstanding release criteria.
 - [Development instructions](AGENTS.md) apply to the whole repository.

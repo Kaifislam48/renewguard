@@ -48,6 +48,7 @@ export function Contracts() {
   });
   return (
     <section className="panel">
+      <a href="/api/exports/contracts" download>Export all contracts (CSV)</a>
       <div className="filters">
         <input
           aria-label="Search contracts"

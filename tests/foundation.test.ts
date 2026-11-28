@@ -8,7 +8,8 @@ const connectorKey = crypto.randomUUID();
 function bindings(available = true) {
   const all = available ? vi.fn().mockResolvedValue({ results: [] })
     : vi.fn().mockRejectedValue(new Error("private database details"));
-  return { DB: { prepare: vi.fn(() => ({ all })) } as unknown as D1Database, MCP_EVALUATION_KEY: connectorKey };
+  return { DB: { prepare: vi.fn(() => ({ all })) } as unknown as D1Database, MCP_EVALUATION_KEY: connectorKey,
+    ACCESS_LIMIT: { limit: vi.fn().mockResolvedValue({success:true}) } };
 }
 
 function mcpRequest(method: string, params: object, headers: Record<string, string> = {}) {
@@ -27,6 +28,16 @@ async function rpcBody(response: Response) {
 }
 
 describe("foundation boundaries", () => {
+  it("returns a retry interval on access throttling before database or MCP dispatch", async () => {
+    const env = bindings();
+    env.ACCESS_LIMIT.limit.mockResolvedValue({success:false});
+    for (const request of [new Request(origin + "/api/demo/session", { method:"POST" }), mcpRequest("tools/list", {})]) {
+      const response = await app.fetch(request, env);
+      expect(response.status).toBe(429);
+      expect(response.headers.get("Retry-After")).toBe("60");
+    }
+    expect(env.DB.prepare).not.toHaveBeenCalled();
+  });
   it("returns a validated readiness response without caching", async () => {
     const env = bindings();
     const response = await app.request(origin + "/api/health", {}, env);

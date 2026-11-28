@@ -9,3 +9,7 @@ coverage/
 !.dev.vars.example
 .env*
 !.env.example
+
+# Private application and recording drafts maintained by the project owner
+/docs/FINAL_SUBMISSION.md
+/docs/DEMO_SCRIPT.md

@@ -10,6 +10,7 @@ assert.ok(
 );
 const suffix = Date.now().toString();
 const vendor = "Synthetic UI " + suffix;
+const renewal = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
 const rpc = await fetch(origin + "/mcp", {
   method: "POST",
   headers: {
@@ -30,6 +31,9 @@ const rpc = await fetch(origin + "/mcp", {
         currency: "USD",
         amountMinor: 12550,
         billingCycle: "monthly",
+        nextRenewalDate: renewal,
+        noticeDays: 2,
+        autoRenew: true,
       },
     },
   }),
@@ -49,9 +53,17 @@ try {
   });
   page.on("dialog", (d) => d.accept());
   await page.goto(origin);
+  const dashboardUrl = "**/api/dashboard?*";
+  await page.route(dashboardUrl, route => route.fulfill({status:503,contentType:"text/html",body:"Service unavailable"}));
   await page.getByLabel("Access code").fill(vars.DEMO_ACCESS_CODE);
   await page.getByRole("button", { name: "Open workspace" }).click();
   await page.getByRole("heading", { name: "Financial overview" }).waitFor();
+  const error = page.getByRole("alert").filter({hasText:"Workspace request failed"});
+  await error.waitFor();
+  assert.equal(await page.locator(".metric").count(), 0);
+  await page.unroute(dashboardUrl);
+  await error.getByRole("button", {name:"Retry"}).click();
+  await page.locator(".metric").first().waitFor();
   await page
     .locator('a[href="#contracts/' + imported.id + '"]')
     .first()
@@ -77,12 +89,53 @@ try {
     .getByRole("link", { name: "Renewal calendar", exact: true })
     .click();
   await page.getByRole("button", { name: "Next month" }).click();
+  await page.getByRole("button", { name: "Upcoming events" }).click();
+  await page.getByRole("heading", { name: "Next 30 days" }).waitFor();
+  const observedTypes = new Set();
+  for (let offset = 0; ; offset += 100) {
+    const response = await page.request.get(origin + "/api/deadlines?from=" +
+      new Date().toISOString().slice(0, 10) + "&to=" + renewal + "&limit=100&offset=" + offset);
+    assert.equal(response.status(), 200);
+    const batch = await response.json();
+    for (const e of batch.data) if (e.contractId === imported.id) observedTypes.add(e.type);
+    if (observedTypes.size === 2 || offset + 100 >= batch.page.total) break;
+  }
+  assert.deepEqual(observedTypes, new Set(["renewal", "cancellation"]));
   await page.getByRole("link", { name: "Connect Claude" }).click();
+  await page.context().grantPermissions(["clipboard-read","clipboard-write"], {origin});
+  await page.getByRole("button", {name:"Copy prompt"}).first().click();
+  await page.getByText("Copied to clipboard.").waitFor();
+  assert.match(await page.evaluate(() => navigator.clipboard.readText()), /example-studio-01/);
   await page.locator('a[href="#contracts/' + imported.id + '"]').waitFor();
+  await page.getByRole("link",{name:"Renewal risk center"}).click();
+  assert.equal(await page.getByLabel("Renewal group").inputValue(), "automatic");
+  await page.getByLabel("Renewal group").selectOption("ordinary");
+  await page.getByText(/As of .* UTC/).waitFor();
+  await page.getByRole("link",{name:"Review inbox",exact:true}).click();
+  await page.getByRole("heading", {name:"Imports awaiting verification"}).waitFor();
+  const importedLink = page.getByRole("link", {name:"Imported " + suffix});
+  for (;;) {
+    await page.locator("footer").waitFor();
+    if (await importedLink.count()) break;
+    const next = page.getByRole("button", {name:"Next",exact:true});
+    assert.ok(await next.isEnabled(), "Imported contract is in the inbox");
+    const first = await page.locator("main article a").first().getAttribute("href");
+    await next.click();
+    await page.locator('main article a[href="' + first + '"]').waitFor({state:"detached"});
+  }
+  await importedLink.click();
+  await page.getByText(/MCP connector ·/).waitFor();
   await page.setViewportSize({ width: 375, height: 812 });
   await page.getByRole("button", { name: "Toggle navigation" }).click();
   await page.getByRole("link", { name: "Contracts", exact: true }).click();
   await page.getByLabel("Search contracts").fill(vendor);
+  await page.getByLabel("Review status").selectOption("reviewed");
+  await page.getByText("No contracts match this view.").waitFor();
+  await page.getByLabel("Review status").selectOption("archived");
+  await page.getByRole("link", { name: "Manual " + suffix }).waitFor();
+  await page.getByLabel("Review status").selectOption("pending");
+  await page.getByLabel("Sort contracts").selectOption("vendorName");
+  await page.getByRole("button", { name: "Descending" }).click();
   await page.getByRole("link", { name: "Imported " + suffix }).click();
   await page.getByRole("link", { name: "Edit contract" }).click();
   await page.getByLabel("Notes", { exact: true }).fill("Mobile change");
@@ -118,9 +171,14 @@ try {
     "Concurrent reviewer",
   );
   await page.getByRole("button", { name: "Save contract" }).click();
+  await page.waitForURL(origin + "/#contracts/" + imported.id);
   await page.getByText("Mobile change", { exact: true }).waitFor();
+  await page.reload();
+  await page.getByText("Mobile change", { exact: true }).waitFor();
+  await page.getByText("Concurrent reviewer", { exact:true }).waitFor();
   await page.getByRole("button", { name: "Toggle navigation" }).click();
   await page.getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("heading", {name:"Set up your first contract"}).waitFor();
   await page.getByRole("button", { name: "Sign out" }).click();
   await page.getByRole("heading", { name: "Workspace sign-in" }).waitFor();
   console.log(
