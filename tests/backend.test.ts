@@ -158,6 +158,10 @@ describe("evaluation API with Cloudflare local D1", () => {
     expect((await request(path + "/review", "POST", { version: 1 }, auth)).status).toBe(404);
     expect((await json(await request("/contracts?search=Private", "GET", undefined, auth))).data).toEqual([]);
     expect((await json(await request("/dashboard", "GET", undefined, other))).data.activeContracts).toBe(1);
+    expect((await request("/activity")).status).toBe(401);
+    const activity = await json(await request("/activity?limit=1", "GET", undefined, other));
+    expect(activity.page.total).toBe(1);
+    expect(activity.data[0]).toMatchObject({ contractId: data.id, type: "created", title: base.title });
   });
 
   it("annualizes and groups priced records by currency, counts exclusions and resolves UTC deadlines", async () => {

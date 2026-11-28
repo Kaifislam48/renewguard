@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { dashboardSchema, deadlinesSchema, listSchema, paging } from "../../shared/contracts";
 import type { WorkerEnv } from "../env";
-import { contractHistory, createContract, contractsPage, getContract, mutateContract, present } from "../services/contracts";
+import { activityPage, contractHistory, createContract, contractsPage, getContract, mutateContract, present } from "../services/contracts";
 import { dashboard, deadlines } from "../services/reporting";
 import { jsonBody, requireSession } from "./session";
 
@@ -39,9 +39,11 @@ contracts.get("/:id/events", async c => {
 });
 
 export const reports = new Hono<WorkerEnv>()
+  .get("/activity", requireSession, async c => c.json(await activityPage(c.env.DB,c.get("principal"),paging.parse(c.req.query()))))
   .get("/dashboard", requireSession, async c => c.json({
     data: await dashboard(c.env.DB, c.get("principal"), dashboardSchema.parse(c.req.query())),
   }))
   .get("/deadlines", requireSession, async c => c.json(
     await deadlines(c.env.DB, c.get("principal"), deadlinesSchema.parse(c.req.query())),
   ));
+

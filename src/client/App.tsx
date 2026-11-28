@@ -1,85 +1,313 @@
-import { useEffect, useState } from "react";
-import { Activity, ArrowDown, Cable, Check, ChevronDown, Database, FileCheck2, RefreshCw, ShieldCheck } from "lucide-react";
-import { readinessSchema, type Readiness } from "../shared/readiness";
+import { useEffect, useState, type FormEvent } from "react";
+import {
+  ShieldCheck,
+  LayoutDashboard,
+  Files,
+  CalendarDays,
+  History as Clock,
+  Plug,
+  Settings,
+  Building2,
+  Menu,
+  Plus,
+  ArrowRight,
+  LockKeyhole,
+  ChevronRight,
+  PanelLeft,
+} from "lucide-react";
+import { Contracts, Detail, Editor } from "./Contracts";
+import { Calendar, Overview, Recent } from "./Reports";
+import { api, History, Load, type Contract } from "./workspace";
 
-async function readStatus(signal?: AbortSignal) {
-  const response = await fetch("/api/health", { cache: "no-store", signal: signal ?? null });
-  return readinessSchema.parse(await response.json());
+const nav = [
+  ["overview", "Overview", LayoutDashboard],
+  ["contracts", "Contracts", Files],
+  ["calendar", "Renewal calendar", CalendarDays],
+  ["activity", "Activity history", Clock],
+  ["claude", "Connect Claude", Plug],
+  ["settings", "Settings", Settings],
+] as const;
+function Brand() {
+  return (
+    <div className="brand">
+      <ShieldCheck />
+      RenewGuard
+    </div>
+  );
 }
-
-export function App() {
-  const [status, setStatus] = useState<Readiness>();
-  const [pending, setPending] = useState(true);
-  const [failed, setFailed] = useState(false);
-
-  async function refresh(signal?: AbortSignal) {
-    setPending(true);
+function Login({ done }: { done: () => void }) {
+  const [error, set] = useState(""),
+    [busy, b] = useState(false);
+  async function login(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    b(true);
     try {
-      const next = await readStatus(signal);
-      if (!signal?.aborted) {
-        setStatus(next);
-        setFailed(false);
-      }
-    } catch {
-      if (!signal?.aborted) {
-        setStatus(undefined);
-        setFailed(true);
-      }
+      const r = await api<{ data: { csrfToken: string } }>(
+        "demo/session",
+        "POST",
+        { accessCode: new FormData(e.currentTarget).get("code") },
+      );
+      sessionStorage.setItem("rg.csrf", r.data.csrfToken);
+      done();
+    } catch (e) {
+      set((e as Error).message);
     } finally {
-      if (!signal?.aborted) setPending(false);
+      b(false);
     }
   }
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void refresh(controller.signal);
-    return () => controller.abort();
-  }, []);
-
-  const ready = status?.database === "ready";
-  const state = pending ? "Checking" : failed ? "Check failed" : ready ? "Connected" : "Unavailable";
   return (
-    <div className="page">
-      <header className="mast"><div className="frame mast-inner">
-        <a className="brand" href="/" aria-label="RenewGuard home"><ShieldCheck aria-hidden="true" />RenewGuard</a>
-        <span className="mast-divider" /><span className="workspace-label">Workspace</span>
-        <a className="jump" href="#connection">Connection <ArrowDown size={14} /></a>
-      </div></header>
-      <main className="frame">
-        <section className="hero" aria-labelledby="vision">
-          <div><p className="eyebrow light">Contract operations</p>
-            <h1 id="vision">Every contract.<br/>Every deadline.<br/><em>Zero surprises.</em></h1>
+    <main className="login">
+      <section className="identity">
+        <Brand />
+        <div>
+          <div className="ledger" aria-hidden="true">
+            <CalendarDays size={82} strokeWidth={1} />
+            <span>
+              <ShieldCheck size={32} />
+            </span>
           </div>
-          <div className="art" aria-hidden="true">
-            <div className="orbit o1" /><div className="orbit o2" />
-            <div className="sheet back" /><div className="sheet front">
-              <FileCheck2 size={32} strokeWidth={1.5} />
-              <i/><i/><i/><div className="signature"><span/><Check size={19}/></div>
-            </div><div className="seal"><ShieldCheck size={32} strokeWidth={1.5}/></div>
+          <p>CONTRACT & RENEWAL MANAGEMENT</p>
+          <h1>
+            Every contract.
+            <br />
+            Every deadline.
+            <br />
+            <em>Zero surprises.</em>
+          </h1>
+        </div>
+        <small>RenewGuard · Financial operations</small>
+      </section>
+      <section className="entry">
+        <form onSubmit={login}>
+          <div className="tile">
+            <LockKeyhole />
           </div>
-        </section>
-        <section id="connection" aria-labelledby="status-title">
-          <div className="section-head"><div>
-            <p className="eyebrow">System overview</p><h2 id="status-title">Workspace connection</h2>
+          <small>EVALUATION WORKSPACE</small>
+          <h1>Workspace sign-in</h1>
+          <p>
+            Enter your evaluation access code to manage contracts and renewal
+            deadlines.
+          </p>
+          <label>
+            Access code
+            <input
+              autoComplete="current-password"
+              type="password"
+              name="code"
+              required
+              placeholder="Enter access code"
+            />
+          </label>
+          {error && <p role="alert">{error}</p>}
+          <button className="primary" disabled={busy}>
+            {busy ? "Signing in…" : "Open workspace"} <ArrowRight size={16} />
+          </button>
+          <small>Restricted access · Synthetic evaluation data</small>
+        </form>
+      </section>
+    </main>
+  );
+}
+function Claude() {
+  return (
+    <>
+      <section className="panel">
+        <h2>Connect your Claude workspace</h2>
+        <p>
+          Claude extracts terms from a synthetic contract. RenewGuard stores the
+          record and calculates its deadlines. A human confirms the terms.
+        </p>
+        <ol>
+          <li>
+            In Claude, open Customize → Connectors and add a custom web
+            connector.
+          </li>
+          <li>
+            Choose Streamable HTTP and enter the public HTTPS endpoint below.
+            <pre>{location.origin}/mcp</pre>
+          </li>
+          <li>
+            Select No sign-in and add the required <code>x-api-key</code>{" "}
+            request header using your evaluator connector key. This requires a
+            Claude workspace with request-header support.
+          </li>
+          <li>Enable the connector in your conversation.</li>
+        </ol>
+        <h3>Try a synthetic import</h3>
+        <blockquote>
+          Import Example Studio’s USD 125 monthly support contract, renewing
+          March 1, 2028 with 30 days’ notice. Use key example-studio-01 and
+          leave unspecified terms unknown.
+        </blockquote>
+        <h3>Available capabilities</h3>
+        <p>
+          Create pending contracts, list and retrieve records, find upcoming
+          deadlines, summarize commitments by currency, and check storage
+          readiness.
+        </p>
+      </section>
+      <Recent imports />
+    </>
+  );
+}
+export function App() {
+  const [logged, l] = useState(!!sessionStorage.getItem("rg.csrf")),
+    [route, r] = useState(location.hash.slice(1) || "overview"),
+    [open, o] = useState(false),
+    [message, m] = useState(""),
+    [revision, v] = useState(0);
+  useEffect(() => {
+    const change = () => {
+      r(location.hash.slice(1) || "overview");
+      o(false);
+    };
+    const expire = () => {
+      sessionStorage.removeItem("rg.csrf");
+      l(false);
+    };
+    window.addEventListener("hashchange", change);
+    window.addEventListener("rg-expired", expire);
+    return () => {
+      window.removeEventListener("hashchange", change);
+      window.removeEventListener("rg-expired", expire);
+    };
+  }, []);
+  useEffect(() => {
+    if (message) {
+      const t = setTimeout(() => m(""), 6000);
+      return () => clearTimeout(t);
+    }
+  }, [message]);
+  if (!logged) return <Login done={() => l(true)} />;
+  const [section, id] = route.split("/"),
+    group = ["edit", "new", "archive"].includes(section!)
+      ? "contracts"
+      : section;
+  const title =
+    section === "new"
+      ? "New contract"
+      : section === "edit"
+        ? "Edit contract"
+        : id
+          ? "Contract details"
+          : (nav.find((n) => n[0] === section)?.[1] ?? "Page not found");
+  const refresh = () => v((x) => x + 1);
+  return (
+    <div className="desk">
+      <aside className={open ? "opened" : ""}>
+        <Brand />
+        <small>WORKSPACE</small>
+        <nav>
+          {nav.map(([k, label, I]) => (
+            <a
+              key={k}
+              href={"#" + k}
+              aria-current={group === k ? "page" : undefined}
+              onClick={() => o(false)}
+            >
+              <I size={18} />
+              {label}
+            </a>
+          ))}
+        </nav>
+        <div className="sidefoot">
+          <Building2 size={20} />
+          <div>
+            Evaluation workspace<small>Synthetic data</small>
           </div>
-            <button className="refresh" onClick={() => void refresh()} disabled={pending}>
-              <RefreshCw size={15} className={pending ? "motion-safe:animate-spin" : ""} /> Refresh
-            </button>
-          </div>
-          <div className="panel">
-            <div className="service-row"><div className="service-icon"><Database size={22}/></div>
-              <div className="row-body"><h3>Workspace storage</h3><p>Cloudflare D1</p></div>
-              <span role="status" className={"pill " + (pending ? "neutral" : ready ? "good" : "warn")}><i/>{state}</span>
+        </div>
+      </aside>
+      <div className="body">
+        <header>
+          <button
+            className="mobile"
+            aria-label="Toggle navigation"
+            aria-expanded={open}
+            onClick={() => o(!open)}
+          >
+            <Menu />
+          </button>
+          <PanelLeft size={17} />
+          <span>Workspace</span>
+          <ChevronRight size={14} />
+          <b>{title}</b>
+          <div className="profile">EV</div>
+        </header>
+        <main key={route + revision}>
+          <div className="pagehead">
+            <div>
+              <small>FINANCE WORKSPACE</small>
+              <h1>{section === "overview" ? "Financial overview" : title}</h1>
             </div>
-            <details><summary><div className="service-icon"><Cable size={22}/></div>
-              <div className="row-body"><h3>Claude connection</h3><p>Remote MCP endpoint</p></div>
-              <ChevronDown size={18} className="chevron"/></summary>
-              <div className="endpoint"><code>{window.location.origin}/mcp</code><p>Use the evaluation connector key in Claude’s request headers. Imported contracts await human review.</p></div>
-            </details>
+            {(group === "overview" || (section === "contracts" && !id)) && (
+              <a className="primary" href="#new">
+                <Plus size={17} />
+                New contract
+              </a>
+            )}
           </div>
-          <p className="checked"><Activity size={14}/>{status ? "Last checked " + new Date(status.checkedAt).toLocaleTimeString() : failed ? "Unable to reach the status service. Refresh to retry." : "Contacting the status service…"}</p>
-        </section>
-      </main>
+          {section === "overview" ? (
+            <Overview />
+          ) : section === "new" ? (
+            <Editor notify={m} />
+          ) : id && ["contracts", "archive", "edit"].includes(section!) ? (
+            <Load<{ data: Contract }> path={"contracts/" + id}>
+              {({ data }) =>
+                section === "edit" ? (
+                  <Editor c={data} notify={m} />
+                ) : (
+                  <Detail
+                    c={data}
+                    notify={m}
+                    archive={section === "archive"}
+                    refresh={refresh}
+                  />
+                )
+              }
+            </Load>
+          ) : section === "contracts" ? (
+            <Contracts />
+          ) : section === "calendar" ? (
+            <Calendar />
+          ) : section === "activity" ? (
+            <History />
+          ) : section === "claude" ? (
+            <Claude />
+          ) : section === "settings" ? (
+            <section className="panel">
+              <h2>Evaluation workspace</h2>
+              <p>Shared evaluator access · Synthetic records only</p>
+              <p>
+                Calendar dates use UTC. Financial commitments retain each
+                contract’s currency.
+              </p>
+              <button
+                onClick={async () => {
+                  try {
+                    await api("demo/logout", "POST");
+                    sessionStorage.removeItem("rg.csrf");
+                    l(false);
+                  } catch (e) {
+                    m((e as Error).message);
+                  }
+                }}
+              >
+                Sign out
+              </button>
+            </section>
+          ) : (
+            <a href="#overview">Return to overview</a>
+          )}
+        </main>
+      </div>
+      {message && (
+        <div className="toast" role="status">
+          {message}
+          <button aria-label="Dismiss notification" onClick={() => m("")}>
+            ×
+          </button>
+        </div>
+      )}
     </div>
   );
 }

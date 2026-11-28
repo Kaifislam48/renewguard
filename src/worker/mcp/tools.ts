@@ -32,7 +32,7 @@ export function registerContractTools(server: McpServer, db: D1Database, origin:
     const { data, created } = await createContract(db, principal, terms, idempotencyKey);
     return { id: data.id, created, reviewStatus: data.reviewStatus, currency: data.currency,
       annualizedMinor: data.annualizedMinor, cancellationDeadline: data.cancellationDeadline,
-      applicationUrl: origin + "/", recordUrl: origin + "/api/contracts/" + data.id };
+      applicationUrl: origin + "/#contracts/" + data.id, recordUrl: origin + "/api/contracts/" + data.id };
   }));
 
   server.registerTool("list_contracts", {

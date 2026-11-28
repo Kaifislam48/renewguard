@@ -40,7 +40,7 @@ export const listSchema = paging.extend({
   search: text(160).optional(), reviewStatus: statusSchema.optional(), currency: currencySchema.optional(),
   billingCycle: cycleSchema.optional(), category: text(80).optional(), owner: text(160).optional(),
   source: z.enum(["manual","mcp"]).optional(),
-  sort: z.enum(["updatedAt","vendorName","title","nextRenewalDate","cancellationDeadline"]).default("updatedAt"),
+  sort: z.enum(["updatedAt","createdAt","vendorName","title","nextRenewalDate","cancellationDeadline"]).default("updatedAt"),
   direction: z.enum(["asc","desc"]).default("desc"),
 });
 export const dashboardSchema = paging.extend({ asOf: dateSchema.optional(), days: integerParam(366, 0).default(30) });

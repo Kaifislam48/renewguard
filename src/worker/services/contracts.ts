@@ -1,6 +1,6 @@
 import { createSchema, keySchema, patchSchema, termKeys, versionSchema, type ListQuery, type Page, type Principal, type Status, type Terms } from "../../shared/contracts";
 import { ApiError } from "../errors";
-import { insertContract, listContracts, listEvents, lookup, updateContract, type Changes, type ContractRow } from "../repositories/contracts";
+import { workspaceEvents, insertContract, listContracts, listEvents, lookup, updateContract, type Changes, type ContractRow } from "../repositories/contracts";
 import { daysRemaining, todayUtc, urgency } from "./calendar";
 
 export function present(row: ContractRow, asOf = todayUtc()) {
@@ -70,4 +70,8 @@ export async function mutateContract(db: D1Database, who: Principal, id: string,
   const saved = await updateContract(db, who, row, next, status, action, changes);
   if (!saved) throw new ApiError(409, "Contract version changed");
   return present(saved);
+}
+
+export function activityPage(db:D1Database, who:Principal, page:Page) {
+  return workspaceEvents(db,who.workspaceId,page.limit,page.offset);
 }

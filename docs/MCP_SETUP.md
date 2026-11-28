@@ -2,11 +2,19 @@
 
 RenewGuard serves the official MCP SDK over Streamable HTTP at `/mcp`. The connector has import and read access to the isolated synthetic evaluation workspace. Browser sign-in uses a separate credential. Model inference takes place in Claude.
 
+## Open the financial workspace
+
+Open the deployed origin in a browser. Run the following PowerShell command from the project root to copy the browser access code, then paste it into **Workspace sign-in**. This credential is separate from the Claude connector key.
+
+~~~powershell
+Set-Clipboard -Value ((Get-Content -Raw .wrangler\connector-evaluation\secrets.json | ConvertFrom-Json).DEMO_ACCESS_CODE)
+~~~
+
 ## Connect to the deployed evaluation
 
-**Endpoint:** `https://renewguard.sheer-stingray.workers.dev/mcp`
+**Endpoint:** `https://renewguard.secret-william.workers.dev/mcp`
 
-Cloudflare issued this temporary deployment on November 27, 2026 with a 60-minute claim window. Complete the Cloudflare claim to retain the URL and D1 records. All commands below are for Windows PowerShell in the project directory.
+Cloudflare issued this temporary deployment on November 28, 2026 with a 60-minute claim window. Complete the Cloudflare claim to retain the URL and D1 records. All commands below are for Windows PowerShell in the project directory.
 
 1. Open **Customize → Connectors → Add custom connector** in Claude. For Team or Enterprise, an authorized administrator can add a Web connector through organization settings.
 2. Name it **RenewGuard Evaluation**, enter the endpoint above and choose Streamable HTTP if prompted.
@@ -28,10 +36,10 @@ Cloudflare issued this temporary deployment on November 27, 2026 with a 60-minut
 
 Expected fresh result: pending review, source `mcp`, `amountMinor=12550`, `annualizedMinor=150600`, deadline `2028-02-28`. A retry returns the original ID and `created=false`. A later authenticated human edit may change the values returned on retry. In a new conversation, ask Claude to list pending contracts matching Cedar, retrieve the record, list both event types from 2028-02-28 through 2028-03-01, and give the currency-separated financial summary as of 2028-02-28 with a three-day horizon.
 
-The returned application URL opens the shell. The record URL is an authenticated REST resource. To verify that resource independently in PowerShell, use the existing evaluation credentials:
+The returned application URL opens the contract in the evaluation workspace after sign-in. The record URL is an authenticated REST resource. To verify that resource independently in PowerShell, use the existing evaluation credentials:
 
 ~~~powershell
-$origin = 'https://renewguard.sheer-stingray.workers.dev'
+$origin = 'https://renewguard.secret-william.workers.dev'
 $credentials = Get-Content -Raw .wrangler\connector-evaluation\secrets.json | ConvertFrom-Json
 $login = Invoke-RestMethod -Method Post -Uri "$origin/api/demo/session" -Headers @{ Origin = $origin } -ContentType 'application/json' -SessionVariable rgSession -Body (@{ accessCode = $credentials.DEMO_ACCESS_CODE } | ConvertTo-Json)
 $contractId = Read-Host 'Contract UUID returned by Claude'
@@ -61,7 +69,7 @@ npx.cmd --no-install wrangler login
 npx.cmd --no-install wrangler whoami
 ~~~
 
-Choose the claimed account if your login has multiple accounts. Its current remote D1 UUID is `cb43a06c-efdb-4a4c-9db6-06f5dc9d140b`. Both migrations were applied. To update the claimed deployment from this checkout:
+Choose the claimed account if your login has multiple accounts. Its current remote D1 UUID is `10878a35-07e0-43ca-b576-28fbeaa19a29`. Both migrations were applied. To update the claimed deployment from this checkout:
 
 ~~~powershell
 $cfg = '.wrangler/connector-evaluation/wrangler.json'
@@ -123,6 +131,6 @@ For interactive inspection on the repository's Node 22.14 environment, start the
 npx.cmd --yes @modelcontextprotocol/inspector@1.0.7
 ~~~
 
-Public checks made on November 27, 2026: Inspector initialized, discovered six tools, created record `f60e07c1-6751-49ad-82f1-8e617a96b8d2`, and executed all five contract tools. Identical retries reused the UUID. A changed-body retry and a negative price produced errors. Authenticated REST returned the same record and a single creation event. An independent remote D1 query confirmed the evaluation workspace, MCP source, pending status, version 1 and one creation event. The deployed Claude custom connector still requires the evaluator's test above.
+Public checks made on November 28, 2026: Inspector initialized, discovered six tools, created record `963514f8-2162-496c-aff7-93c1c8f20d7e`, and executed all five contract tools. Identical retries reused the UUID. A changed-body retry and a negative price produced errors. Authenticated REST returned the same record and a single creation event. An independent remote D1 query confirmed the evaluation workspace, MCP source, pending status, version 1 and one creation event. The deployed Claude custom connector still requires the evaluator's test above.
 
 [Official Inspector guide](https://modelcontextprotocol.io/docs/tools/inspector) · [SDK for Web-standard runtimes](https://ts.sdk.modelcontextprotocol.io/v2/serving/web-standard) · [Cloudflare Streamable HTTP transport](https://developers.cloudflare.com/agents/model-context-protocol/protocol/transport/)
